@@ -140,6 +140,61 @@ def api_weather():
         'news': news_articles
     })
 
+def _attach_flight_weather(flight_data):
+    """Attach live departure/arrival airport weather and delay risk to flight results."""
+    if not isinstance(flight_data, dict):
+        return flight_data
+
+    # Airport search result
+    if flight_data.get('type') == 'airport' and flight_data.get('code'):
+        ap_query = flight_fetcher.get_airport_location_query(flight_data['code'])
+        flight_data['airport_weather'] = fetcher.fetch_airport_weather(ap_query)
+        return flight_data
+
+    # Single flight result
+    if 'type' not in flight_data and ('departure' in flight_data or 'arrival' in flight_data):
+        dep = flight_data.get('departure') or {}
+        arr = flight_data.get('arrival') or {}
+
+        dep_query = flight_fetcher.get_airport_location_query(dep.get('iata'), dep.get('airport'))
+        arr_query = flight_fetcher.get_airport_location_query(arr.get('iata'), arr.get('airport'))
+
+        dep_weather = fetcher.fetch_airport_weather(dep_query) if dep_query else None
+        arr_weather = fetcher.fetch_airport_weather(arr_query) if arr_query else None
+
+        risk_rank = {'Unknown': -1, 'Low': 0, 'Moderate': 1, 'High': 2}
+        overall_level = 'Unknown'
+        combined_reasons = []
+
+        for label, w in [('Departure', dep_weather), ('Arrival', arr_weather)]:
+            if w and w.get('delay_risk'):
+                dr = w['delay_risk']
+                lvl = dr.get('level', 'Unknown')
+                if risk_rank.get(lvl, -1) > risk_rank.get(overall_level, -1):
+                    overall_level = lvl
+                for r in dr.get('reasons', []):
+                    combined_reasons.append(f"{label}: {r}")
+
+        if overall_level == 'Low' and not combined_reasons:
+            summary = 'Clear flying conditions at both airports'
+        elif overall_level == 'Unknown':
+            summary = 'Airport weather data unavailable'
+        else:
+            summary = '; '.join(combined_reasons) if combined_reasons else f'{overall_level} weather risk'
+
+        flight_data['weather'] = {
+            'departure': dep_weather,
+            'arrival': arr_weather,
+            'delay_risk': {
+                'level': overall_level,
+                'reasons': combined_reasons,
+                'summary': summary
+            }
+        }
+
+    return flight_data
+
+
 @app.route('/api/flight', methods=['GET', 'POST'])
 def api_flight():
     flight_data = None
@@ -163,6 +218,8 @@ def api_flight():
                 flight_data = flight_fetcher.fetch_flights_by_country(search_query)
             else:
                 flight_data = flight_fetcher.fetch_flight(search_query)
+
+            flight_data = _attach_flight_weather(flight_data)
             
             hist_item = f"{search_type.upper()}: {search_query.upper()}" if search_type != 'flight' else search_query.upper()
             if hist_item not in session['flight_history']:
@@ -187,6 +244,8 @@ def api_flight():
             flight_data = flight_fetcher.fetch_flights_by_country(search_query)
         else:
             flight_data = flight_fetcher.fetch_flight(search_query)
+
+        flight_data = _attach_flight_weather(flight_data)
 
     return jsonify({
         'data': flight_data,

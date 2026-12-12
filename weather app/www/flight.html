@@ -126,6 +126,30 @@
                             x-text="data?.type === 'airport' ? data?.code : data?.country + ' Airlines'"></span>
                     </h2>
 
+                    <!-- Airport Weather Banner -->
+                    <template x-if="data?.type === 'airport' && data?.airport_weather">
+                        <div class="mb-6 p-5 rounded-3xl bg-slate-50 dark:bg-slate-800/80 border dark:border-slate-700 flex flex-wrap items-center justify-between gap-4">
+                            <div class="flex items-center gap-4">
+                                <img x-show="data.airport_weather.condition?.icon" :src="data.airport_weather.condition?.icon" alt="weather" class="w-12 h-12">
+                                <div>
+                                    <p class="text-[10px] font-bold uppercase tracking-widest text-blue-500">Live Airport Weather</p>
+                                    <p class="text-lg font-black">
+                                        <span x-text="data.airport_weather.temp_c + '°C'"></span>
+                                        <span class="text-sm font-semibold text-slate-500 dark:text-slate-300 ml-2" x-text="data.airport_weather.condition?.text"></span>
+                                    </p>
+                                    <p class="text-xs text-slate-500">
+                                        Wind <span x-text="data.airport_weather.wind_kph"></span> km/h •
+                                        Vis <span x-text="data.airport_weather.vis_km"></span> km •
+                                        Rain <span x-text="data.airport_weather.precip_mm"></span> mm
+                                    </p>
+                                </div>
+                            </div>
+                            <span :class="riskBadgeClass(data.airport_weather.delay_risk?.level)"
+                                class="px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest"
+                                x-text="'Weather Delay Risk: ' + (data.airport_weather.delay_risk?.level || 'Unknown')"></span>
+                        </div>
+                    </template>
+
                     <div x-show="data?.flights?.length > 0"
                         class="space-y-4 max-h-[700px] overflow-y-auto pr-2 no-scrollbar">
                         <template x-for="f in data?.flights">
@@ -279,6 +303,112 @@
                         <div class="absolute -bottom-24 -left-24 w-64 h-64 bg-white/10 rounded-full blur-3xl"></div>
                     </div>
 
+                    <!-- Flight Weather & Delay Risk Integration -->
+                    <template x-if="data?.weather">
+                        <div class="space-y-4">
+                            <!-- Delay Risk Banner -->
+                            <div class="bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] shadow-xl border dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div>
+                                    <p class="text-[10px] font-bold uppercase tracking-widest text-blue-500">Weather Delay Risk Indicator</p>
+                                    <p class="text-sm font-bold text-slate-700 dark:text-slate-200 mt-1"
+                                        x-text="data.weather.delay_risk?.summary || 'Checking airport weather conditions...'"></p>
+                                </div>
+                                <span :class="riskBadgeClass(data.weather.delay_risk?.level)"
+                                    class="self-start md:self-center px-5 py-2.5 rounded-full text-xs font-black uppercase tracking-widest whitespace-nowrap"
+                                    x-text="(data.weather.delay_risk?.level || 'Unknown') + ' Delay Risk'"></span>
+                            </div>
+
+                            <!-- Departure & Arrival Weather Cards -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <!-- Departure Weather -->
+                                <div class="bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] shadow-xl border dark:border-slate-800">
+                                    <div class="flex items-center justify-between mb-3">
+                                        <div>
+                                            <p class="text-[10px] font-bold uppercase tracking-widest text-blue-500">Departure Weather</p>
+                                            <h3 class="text-xl font-black">
+                                                <span x-text="data?.departure?.iata || 'DEP'"></span>
+                                                <span class="text-sm font-semibold text-slate-400 ml-1" x-text="data.weather.departure?.city ? '(' + data.weather.departure.city + ')' : ''"></span>
+                                            </h3>
+                                        </div>
+                                        <span x-show="data.weather.departure?.delay_risk"
+                                            :class="riskBadgeClass(data.weather.departure?.delay_risk?.level)"
+                                            class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest"
+                                            x-text="data.weather.departure?.delay_risk?.level + ' Risk'"></span>
+                                    </div>
+                                    <template x-if="data.weather.departure">
+                                        <div>
+                                            <div class="flex items-center gap-4 my-3">
+                                                <img x-show="data.weather.departure.condition?.icon" :src="data.weather.departure.condition?.icon" alt="dep weather" class="w-14 h-14">
+                                                <div>
+                                                    <p class="text-3xl font-black" x-text="data.weather.departure.temp_c + '°C'"></p>
+                                                    <p class="text-sm font-bold text-slate-500 dark:text-slate-300" x-text="data.weather.departure.condition?.text"></p>
+                                                </div>
+                                            </div>
+                                            <div class="grid grid-cols-3 gap-2 pt-3 border-t dark:border-slate-800 text-xs">
+                                                <div>
+                                                    <p class="text-[10px] text-slate-400 uppercase font-bold">Wind</p>
+                                                    <p class="font-bold" x-text="data.weather.departure.wind_kph + ' km/h'"></p>
+                                                </div>
+                                                <div>
+                                                    <p class="text-[10px] text-slate-400 uppercase font-bold">Visibility</p>
+                                                    <p class="font-bold" x-text="data.weather.departure.vis_km + ' km'"></p>
+                                                </div>
+                                                <div>
+                                                    <p class="text-[10px] text-slate-400 uppercase font-bold">Rain</p>
+                                                    <p class="font-bold" x-text="data.weather.departure.precip_mm + ' mm'"></p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </template>
+                                    <p x-show="!data.weather.departure" class="text-xs text-slate-400 py-4">Weather data unavailable for departure airport.</p>
+                                </div>
+
+                                <!-- Arrival Weather -->
+                                <div class="bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] shadow-xl border dark:border-slate-800">
+                                    <div class="flex items-center justify-between mb-3">
+                                        <div>
+                                            <p class="text-[10px] font-bold uppercase tracking-widest text-indigo-500">Arrival Weather</p>
+                                            <h3 class="text-xl font-black">
+                                                <span x-text="data?.arrival?.iata || 'ARR'"></span>
+                                                <span class="text-sm font-semibold text-slate-400 ml-1" x-text="data.weather.arrival?.city ? '(' + data.weather.arrival.city + ')' : ''"></span>
+                                            </h3>
+                                        </div>
+                                        <span x-show="data.weather.arrival?.delay_risk"
+                                            :class="riskBadgeClass(data.weather.arrival?.delay_risk?.level)"
+                                            class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest"
+                                            x-text="data.weather.arrival?.delay_risk?.level + ' Risk'"></span>
+                                    </div>
+                                    <template x-if="data.weather.arrival">
+                                        <div>
+                                            <div class="flex items-center gap-4 my-3">
+                                                <img x-show="data.weather.arrival.condition?.icon" :src="data.weather.arrival.condition?.icon" alt="arr weather" class="w-14 h-14">
+                                                <div>
+                                                    <p class="text-3xl font-black" x-text="data.weather.arrival.temp_c + '°C'"></p>
+                                                    <p class="text-sm font-bold text-slate-500 dark:text-slate-300" x-text="data.weather.arrival.condition?.text"></p>
+                                                </div>
+                                            </div>
+                                            <div class="grid grid-cols-3 gap-2 pt-3 border-t dark:border-slate-800 text-xs">
+                                                <div>
+                                                    <p class="text-[10px] text-slate-400 uppercase font-bold">Wind</p>
+                                                    <p class="font-bold" x-text="data.weather.arrival.wind_kph + ' km/h'"></p>
+                                                </div>
+                                                <div>
+                                                    <p class="text-[10px] text-slate-400 uppercase font-bold">Visibility</p>
+                                                    <p class="font-bold" x-text="data.weather.arrival.vis_km + ' km'"></p>
+                                                </div>
+                                                <div>
+                                                    <p class="text-[10px] text-slate-400 uppercase font-bold">Rain</p>
+                                                    <p class="font-bold" x-text="data.weather.arrival.precip_mm + ' mm'"></p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </template>
+                                    <p x-show="!data.weather.arrival" class="text-xs text-slate-400 py-4">Weather data unavailable for arrival airport.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+
                     <div
                         class="w-full rounded-[3.5rem] overflow-hidden shadow-xl h-[600px] border-4 border-slate-100 dark:border-slate-800 relative bg-slate-200 dark:bg-slate-800 flex flex-col">
                         <iframe :src="getIframeUrl()" width="100%" height="100%" frameborder="0"
@@ -336,8 +466,10 @@
 
     <script>
         function flightApp() {
+            const isLocalDev = window.location.protocol.startsWith('http') &&
+                (window.location.hostname === '127.0.0.1' || (window.location.hostname === 'localhost' && window.location.port !== ''));
             return {
-                API_BASE_URL: 'https://weatherpro-elite-max.onrender.com',
+                API_BASE_URL: isLocalDev ? '' : 'https://weatherpro-elite-max.onrender.com',
                 data: null,
                 history_list: [],
                 searchForm: { search_type: 'flight', search_query: '' },
@@ -393,6 +525,13 @@
                 formatDate(dateStr) {
                     if (!dateStr) return '';
                     return dateStr.substring(0, 16).replace('T', ' ');
+                },
+                riskBadgeClass(level) {
+                    const l = (level || '').toLowerCase();
+                    if (l === 'high') return 'bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/40';
+                    if (l === 'moderate') return 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/40';
+                    if (l === 'low') return 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40';
+                    return 'bg-slate-500/20 text-slate-500 dark:text-slate-400 border border-slate-500/30';
                 },
                 getIframeUrl() {
                     if (!this.data) return "https://globe.adsbexchange.com/";

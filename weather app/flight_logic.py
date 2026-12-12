@@ -56,6 +56,22 @@ class FlightFetcher:
             
         return {}
 
+    def get_airport_location_query(self, iata_code, airport_name=None):
+        """Resolve an airport IATA code to 'lat,lon' or city name for weather lookup."""
+        if not iata_code:
+            return airport_name
+        target = str(iata_code).strip().upper()
+        airports = self._get_airports_data()
+        for ap in airports.values():
+            if str(ap.get('iata', '')).strip().upper() == target:
+                lat = ap.get('lat')
+                lon = ap.get('lon')
+                if lat is not None and lon is not None:
+                    return f"{lat},{lon}"
+                if ap.get('city'):
+                    return ap['city']
+        return airport_name or target
+
     def fetch_flight(self, flight_number):
         if not flight_number or not str(flight_number).strip():
             return None
