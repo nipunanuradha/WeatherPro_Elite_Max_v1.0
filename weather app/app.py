@@ -130,6 +130,8 @@ def api_weather():
                 except Exception:
                     pass
 
+    packing_list = fetcher.generate_packing_list(weather_data) if weather_data else None
+
     return jsonify({
         'data': weather_data,
         'data2': weather_data2,
@@ -137,7 +139,8 @@ def api_weather():
         'labels': h_labels,
         'temps': h_temps,
         'history_graph': history_graph,
-        'news': news_articles
+        'news': news_articles,
+        'packing_list': packing_list
     })
 
 def _attach_flight_weather(flight_data):

@@ -163,3 +163,97 @@ class WeatherFetcher:
             return summary
         except requests.RequestException:
             return None
+
+    @staticmethod
+    def generate_packing_list(weather_data):
+        """Analyze 3-7 day forecast to build a smart packing & outfit checklist."""
+        if not isinstance(weather_data, dict):
+            return None
+
+        forecast_days = (weather_data.get('forecast') or {}).get('forecastday') or []
+        if not forecast_days:
+            return None
+
+        location = weather_data.get('location') or {}
+        min_temps, max_temps, rain_chances, uv_values, wind_speeds = [], [], [], [], []
+        has_snow = False
+
+        for fd in forecast_days:
+            day = fd.get('day') or {}
+            if day.get('mintemp_c') is not None:
+                min_temps.append(float(day['mintemp_c']))
+            if day.get('maxtemp_c') is not None:
+                max_temps.append(float(day['maxtemp_c']))
+            if day.get('daily_chance_of_rain') is not None:
+                rain_chances.append(float(day['daily_chance_of_rain']))
+            if day.get('uv') is not None:
+                uv_values.append(float(day['uv']))
+            if day.get('maxwind_kph') is not None:
+                wind_speeds.append(float(day['maxwind_kph']))
+            cond_text = ((day.get('condition') or {}).get('text') or '').lower()
+            if day.get('daily_will_it_snow') or 'snow' in cond_text:
+                has_snow = True
+
+        min_temp = round(min(min_temps), 1) if min_temps else 20.0
+        max_temp = round(max(max_temps), 1) if max_temps else 25.0
+        max_rain = int(max(rain_chances)) if rain_chances else 0
+        max_uv = round(max(uv_values), 1) if uv_values else 0.0
+        max_wind = round(max(wind_speeds), 1) if wind_speeds else 0.0
+
+        items = [
+            {'id': 'power-bank', 'name': 'Power Bank & Charging Cable', 'category': 'Essentials', 'icon': '🔋', 'reason': 'Stay charged while navigating'},
+            {'id': 'water-bottle', 'name': 'Reusable Water Bottle', 'category': 'Essentials', 'icon': '💧', 'reason': 'Stay hydrated on the go'},
+            {'id': 'travel-docs', 'name': 'ID / Passport & Travel Docs', 'category': 'Essentials', 'icon': '🪪', 'reason': 'Trip essential'},
+        ]
+
+        # Outfit & temperature recommendations
+        if min_temp <= 10:
+            items.append({'id': 'heavy-jacket', 'name': 'Heavy Winter Jacket & Thermals', 'category': 'Outfit', 'icon': '🧥', 'reason': f'Lows down to {min_temp}°C'})
+        elif min_temp <= 18:
+            items.append({'id': 'light-jacket', 'name': 'Light Jacket or Hoodie', 'category': 'Outfit', 'icon': '🧥', 'reason': f'Cool lows around {min_temp}°C'})
+
+        if max_temp >= 26:
+            items.append({'id': 'light-clothes', 'name': 'Breathable Cotton / Light Outfits', 'category': 'Outfit', 'icon': '👕', 'reason': f'Warm highs up to {max_temp}°C'})
+
+        if (max_temp - min_temp) >= 10:
+            items.append({'id': 'layering', 'name': 'Layerable Tops & Sweaters', 'category': 'Outfit', 'icon': '🧣', 'reason': f'Wide {round(max_temp - min_temp, 1)}°C temp swing'})
+
+        if has_snow or min_temp <= 5:
+            items.append({'id': 'winter-acc', 'name': 'Warm Gloves & Beanie', 'category': 'Cold Gear', 'icon': '🧤', 'reason': 'Cold / snow conditions'})
+
+        # Rain & wind gear
+        if max_rain >= 40:
+            items.append({'id': 'umbrella', 'name': 'Compact Umbrella & Raincoat', 'category': 'Rain Gear', 'icon': '☔', 'reason': f'Up to {max_rain}% rain chance'})
+        if max_rain >= 65:
+            items.append({'id': 'waterproof-gear', 'name': 'Waterproof Bag Cover & Extra Socks', 'category': 'Rain Gear', 'icon': '🎒', 'reason': 'High rain probability'})
+        if max_wind >= 35:
+            items.append({'id': 'windbreaker', 'name': 'Windbreaker Jacket', 'category': 'Outfit', 'icon': '💨', 'reason': f'Gusty winds up to {max_wind} km/h'})
+
+        # Sun & UV protection
+        if max_uv >= 5 or max_temp >= 25:
+            items.append({'id': 'sunscreen', 'name': 'Sunscreen (SPF 50+) & Sunglasses', 'category': 'Sun Care', 'icon': '🕶️', 'reason': f'Max UV index {max_uv}'})
+        if max_uv >= 7:
+            items.append({'id': 'sun-hat', 'name': 'Cap or Wide-Brim Hat', 'category': 'Sun Care', 'icon': '🧢', 'reason': 'High UV exposure'})
+
+        items.append({'id': 'walking-shoes', 'name': 'Waterproof Boots' if max_rain >= 65 or has_snow else 'Comfortable Walking Shoes', 'category': 'Footwear', 'icon': '👟', 'reason': 'All-day travel comfort'})
+
+        if min_temp <= 12:
+            outfit_tip = f'Pack warm layers for {min_temp}°C lows' + (' and rain protection.' if max_rain >= 40 else '.')
+        elif max_temp >= 28:
+            outfit_tip = f'Light, breathable outfits for {max_temp}°C highs' + (' + umbrella for showers.' if max_rain >= 40 else ' + sun protection.')
+        else:
+            outfit_tip = f'Mild {min_temp}°C–{max_temp}°C weather; smart casual layers work best.'
+
+        return {
+            'destination': location.get('name') or 'Destination',
+            'days_analyzed': len(forecast_days),
+            'summary': {
+                'min_temp_c': min_temp,
+                'max_temp_c': max_temp,
+                'max_rain_chance': max_rain,
+                'max_uv': max_uv,
+                'max_wind_kph': max_wind,
+                'outfit_tip': outfit_tip,
+            },
+            'items': items,
+        }

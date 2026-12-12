@@ -436,6 +436,86 @@
                         </div>
                     </div>
 
+                    <!-- Smart Packing & Outfit Checklist -->
+                    <template x-if="packing_list && packing_list.items?.length > 0">
+                        <div class="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-[3rem] shadow-2xl border dark:border-slate-800 space-y-5">
+                            <div class="flex flex-wrap items-center justify-between gap-4">
+                                <div>
+                                    <p class="text-[10px] font-black text-blue-500 uppercase tracking-widest">Smart Travel Assistant</p>
+                                    <h3 class="text-xl md:text-2xl font-black mt-1">
+                                        🎒 Packing & Outfit Checklist
+                                        <span class="text-sm font-bold text-slate-400 ml-1" x-text="'(' + packing_list.destination + ' • ' + packing_list.days_analyzed + 'd forecast)'"></span>
+                                    </h3>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <span class="px-4 py-2 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs font-black"
+                                        x-text="packedCount() + ' / ' + allPackingItems().length + ' Packed'"></span>
+                                    <button type="button" @click="resetPackingTicks()"
+                                        class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-500 hover:text-red-500 transition">
+                                        Reset
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Forecast Summary & Outfit Tip -->
+                            <div class="p-4 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-slate-800 dark:to-slate-800/70 border border-blue-100 dark:border-slate-700 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                <p class="text-xs md:text-sm font-bold text-slate-700 dark:text-slate-200">
+                                    👔 <span x-text="packing_list.summary?.outfit_tip"></span>
+                                </p>
+                                <div class="flex flex-wrap gap-2 text-[11px] font-bold">
+                                    <span class="px-3 py-1 rounded-full bg-white dark:bg-slate-900 shadow-sm"
+                                        x-text="'🌡️ ' + packing_list.summary?.min_temp_c + '°–' + packing_list.summary?.max_temp_c + '°C'"></span>
+                                    <span class="px-3 py-1 rounded-full bg-white dark:bg-slate-900 shadow-sm"
+                                        x-text="'☔ ' + packing_list.summary?.max_rain_chance + '% Rain'"></span>
+                                    <span class="px-3 py-1 rounded-full bg-white dark:bg-slate-900 shadow-sm"
+                                        x-text="'☀️ UV ' + packing_list.summary?.max_uv"></span>
+                                </div>
+                            </div>
+
+                            <!-- Progress Bar -->
+                            <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                <div class="h-full bg-gradient-to-r from-blue-500 to-emerald-500 transition-all duration-300"
+                                    :style="'width: ' + (allPackingItems().length ? Math.round((packedCount() / allPackingItems().length) * 100) : 0) + '%'"></div>
+                            </div>
+
+                            <!-- Tickable Checklist Grid -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <template x-for="item in allPackingItems()" :key="item.id">
+                                    <label @click.prevent="togglePackingItem(item.id)"
+                                        :class="isPackingChecked(item.id) ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 opacity-75' : 'bg-slate-50 dark:bg-slate-800/80 border-transparent hover:border-blue-400/50'"
+                                        class="flex items-center justify-between gap-3 p-4 rounded-2xl border cursor-pointer transition active:scale-[0.99]">
+                                        <div class="flex items-center gap-3 min-w-0">
+                                            <input type="checkbox" :checked="isPackingChecked(item.id)"
+                                                class="w-5 h-5 rounded-lg accent-emerald-600 cursor-pointer shrink-0">
+                                            <span class="text-xl shrink-0" x-text="item.icon || '📦'"></span>
+                                            <div class="min-w-0">
+                                                <p :class="isPackingChecked(item.id) ? 'line-through text-slate-400' : 'text-slate-800 dark:text-white'"
+                                                    class="text-sm font-bold truncate" x-text="item.name"></p>
+                                                <p class="text-[11px] text-slate-400 truncate" x-text="item.reason"></p>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <span class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-white dark:bg-slate-900 text-slate-500"
+                                                x-text="item.category"></span>
+                                            <button x-show="item.custom" type="button" @click.stop="removeCustomPackingItem(item.id)"
+                                                class="text-xs text-slate-400 hover:text-red-500 px-1" title="Remove">✕</button>
+                                        </div>
+                                    </label>
+                                </template>
+                            </div>
+
+                            <!-- Add Custom Item -->
+                            <form @submit.prevent="addCustomPackingItem()" class="flex gap-2 pt-2">
+                                <input type="text" x-model="customPackingItem" placeholder="Add custom item (e.g., Travel Adapter, Camera)..."
+                                    class="flex-1 px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border-none outline-none focus:ring-2 focus:ring-blue-500 text-sm font-semibold">
+                                <button type="submit"
+                                    class="px-5 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider shadow-md transition">
+                                    + Add
+                                </button>
+                            </form>
+                        </div>
+                    </template>
+
                     <div class="bg-white dark:bg-slate-900 p-8 rounded-[3rem] shadow-2xl border dark:border-slate-800">
                         <h3 id="newsTitle"
                             class="text-xs font-bold text-red-500 uppercase tracking-widest mb-6 flex items-center gap-2">
@@ -482,8 +562,10 @@
     <script>
         // Alpine App Logic
         function weatherApp() {
+            const isLocalDev = window.location.protocol.startsWith('http') &&
+                (window.location.hostname === '127.0.0.1' || (window.location.hostname === 'localhost' && window.location.port !== ''));
             return {
-                API_BASE_URL: 'https://weatherpro-elite-max.onrender.com',
+                API_BASE_URL: isLocalDev ? '' : 'https://weatherpro-elite-max.onrender.com',
                 data: null,
                 data2: null,
                 history_list: [],
@@ -491,6 +573,10 @@
                 temps: [],
                 history_graph: [],
                 news: [],
+                packing_list: null,
+                checkedItems: {},
+                customPackingItems: [],
+                customPackingItem: '',
                 searchForm: { city: '', city2: '', email: '', phone: '' },
 
                 async init() {
@@ -536,6 +622,8 @@
                     this.temps = json.temps;
                     this.history_graph = json.history_graph;
                     this.news = json.news;
+                    this.packing_list = json.packing_list || null;
+                    this.loadPackingStorage();
 
                     this.$nextTick(() => {
                         this.renderCharts();
@@ -546,6 +634,70 @@
                             startClock(Intl.DateTimeFormat().resolvedOptions().timeZone);
                         }
                     });
+                },
+
+                packingStorageKey(suffix) {
+                    const dest = (this.packing_list?.destination || this.data?.location?.name || 'default').toLowerCase().trim();
+                    return `weatherpro_packing_${suffix}_${dest}`;
+                },
+
+                loadPackingStorage() {
+                    try {
+                        this.checkedItems = JSON.parse(localStorage.getItem(this.packingStorageKey('ticks')) || '{}');
+                        this.customPackingItems = JSON.parse(localStorage.getItem(this.packingStorageKey('custom')) || '[]');
+                    } catch (e) {
+                        this.checkedItems = {};
+                        this.customPackingItems = [];
+                    }
+                },
+
+                savePackingStorage() {
+                    localStorage.setItem(this.packingStorageKey('ticks'), JSON.stringify(this.checkedItems));
+                    localStorage.setItem(this.packingStorageKey('custom'), JSON.stringify(this.customPackingItems));
+                },
+
+                allPackingItems() {
+                    const base = this.packing_list?.items || [];
+                    return [...base, ...this.customPackingItems];
+                },
+
+                isPackingChecked(id) {
+                    return Boolean(this.checkedItems[id]);
+                },
+
+                togglePackingItem(id) {
+                    this.checkedItems[id] = !this.checkedItems[id];
+                    this.savePackingStorage();
+                },
+
+                packedCount() {
+                    return this.allPackingItems().filter(i => this.isPackingChecked(i.id)).length;
+                },
+
+                resetPackingTicks() {
+                    this.checkedItems = {};
+                    this.savePackingStorage();
+                },
+
+                addCustomPackingItem() {
+                    const name = (this.customPackingItem || '').trim();
+                    if (!name) return;
+                    this.customPackingItems.push({
+                        id: 'custom-' + Date.now(),
+                        name: name,
+                        category: 'Custom',
+                        icon: '📌',
+                        reason: 'Added by you',
+                        custom: true
+                    });
+                    this.customPackingItem = '';
+                    this.savePackingStorage();
+                },
+
+                removeCustomPackingItem(id) {
+                    this.customPackingItems = this.customPackingItems.filter(i => i.id !== id);
+                    delete this.checkedItems[id];
+                    this.savePackingStorage();
                 },
 
                 renderCharts() {
