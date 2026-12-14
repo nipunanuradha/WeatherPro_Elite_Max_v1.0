@@ -131,6 +131,7 @@ def api_weather():
                     pass
 
     packing_list = fetcher.generate_packing_list(weather_data) if weather_data else None
+    travel_comfort = fetcher.calculate_travel_comfort(weather_data) if weather_data else None
 
     return jsonify({
         'data': weather_data,
@@ -140,7 +141,8 @@ def api_weather():
         'temps': h_temps,
         'history_graph': history_graph,
         'news': news_articles,
-        'packing_list': packing_list
+        'packing_list': packing_list,
+        'travel_comfort': travel_comfort
     })
 
 def _attach_flight_weather(flight_data):

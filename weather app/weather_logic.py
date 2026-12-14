@@ -257,3 +257,131 @@ class WeatherFetcher:
             },
             'items': items,
         }
+
+    @staticmethod
+    def calculate_travel_comfort(weather_data):
+        """Compute a 0-100 Travel Suitability Score from AQI, UV, Humidity, and weather."""
+        if not isinstance(weather_data, dict):
+            return None
+
+        cur = weather_data.get('current') or {}
+        if not cur:
+            return None
+
+        aqi_data = cur.get('air_quality') or {}
+        aqi_index = aqi_data.get('us-epa-index')
+        try:
+            aqi_index = int(aqi_index) if aqi_index is not None else None
+        except (TypeError, ValueError):
+            aqi_index = None
+
+        aqi_labels = {
+            1: 'Good',
+            2: 'Moderate',
+            3: 'Unhealthy (Sensitive)',
+            4: 'Unhealthy',
+            5: 'Very Unhealthy',
+            6: 'Hazardous',
+        }
+        aqi_label = aqi_labels.get(aqi_index, 'Unknown')
+
+        uv = float(cur.get('uv') or 0)
+        humidity = float(cur.get('humidity') if cur.get('humidity') is not None else 55)
+        temp_c = float(cur.get('temp_c') if cur.get('temp_c') is not None else 24)
+        cond_text = ((cur.get('condition') or {}).get('text') or '').lower()
+
+        forecast_days = (weather_data.get('forecast') or {}).get('forecastday') or []
+        rain_chance = 0
+        if forecast_days:
+            rain_chance = float((forecast_days[0].get('day') or {}).get('daily_chance_of_rain') or 0)
+
+        score = 100
+        factors = []
+
+        # AQI impact
+        aqi_penalties = {1: 0, 2: 10, 3: 25, 4: 40, 5: 55, 6: 70}
+        if aqi_index in aqi_penalties:
+            score -= aqi_penalties[aqi_index]
+            if aqi_index == 1:
+                factors.append('Clean Air (AQI Good)')
+            elif aqi_index == 2:
+                factors.append('Moderate Air Quality')
+            else:
+                factors.append(f'Poor Air Quality ({aqi_label})')
+
+        # UV impact
+        if uv >= 8:
+            score -= 18
+            factors.append(f'Very High UV ({uv}) — Use SPF 50+ & shade')
+        elif uv >= 6:
+            score -= 10
+            factors.append(f'High UV ({uv}) — Carry water & sunglasses')
+        elif uv >= 3:
+            score -= 3
+            factors.append(f'Moderate UV ({uv})')
+        else:
+            factors.append(f'Low UV ({uv})')
+
+        # Humidity impact
+        if humidity >= 85 or humidity <= 20:
+            score -= 15
+            factors.append(f'Uncomfortable Humidity ({int(humidity)}%)')
+        elif humidity >= 75 or humidity <= 30:
+            score -= 8
+            factors.append(f'Slightly {"Humid" if humidity >= 75 else "Dry"} ({int(humidity)}%)')
+        else:
+            factors.append(f'Comfortable Humidity ({int(humidity)}%)')
+
+        # Rain / Storm / Temp impact
+        is_severe = any(k in cond_text for k in ('thunder', 'storm', 'blizzard', 'hurricane', 'cyclone'))
+        if is_severe:
+            score -= 30
+            factors.append('Stormy weather conditions')
+        elif rain_chance >= 70:
+            score -= 22
+            factors.append(f'High rain chance ({int(rain_chance)}%)')
+        elif rain_chance >= 40:
+            score -= 10
+            factors.append(f'Possible showers ({int(rain_chance)}%)')
+
+        if temp_c >= 37 or temp_c <= 2:
+            score -= 20
+            factors.append(f'Extreme temperature ({temp_c}°C)')
+        elif temp_c >= 33 or temp_c <= 8:
+            score -= 10
+            factors.append(f'Warm/Chilly temperature ({temp_c}°C)')
+
+        score = max(0, min(100, int(round(score))))
+
+        if (aqi_index is not None and aqi_index >= 4) or is_severe or score < 45:
+            status = 'Indoor Activities Recommended'
+            badge_type = 'indoor'
+            summary = 'Air quality or weather conditions are unfavorable for prolonged outdoor sightseeing.'
+        elif uv >= 6 and score >= 60:
+            status = 'Carry Water / High UV'
+            badge_type = 'caution'
+            summary = 'Great visibility overall, but stay hydrated and protect against strong UV.'
+        elif score >= 75:
+            status = 'Great for Sightseeing'
+            badge_type = 'excellent'
+            summary = 'Ideal outdoor conditions with comfortable air quality, UV, and humidity.'
+        elif rain_chance >= 50:
+            status = 'Carry Umbrella / Plan Indoor Backups'
+            badge_type = 'caution'
+            summary = 'Moderate comfort; keep an umbrella handy for expected showers.'
+        else:
+            status = 'Good with Minor Precautions'
+            badge_type = 'caution'
+            summary = 'Decent travel weather; check UV and humidity before heading out.'
+
+        return {
+            'score': score,
+            'status': status,
+            'badge_type': badge_type,
+            'aqi_index': aqi_index,
+            'aqi_label': aqi_label,
+            'uv': uv,
+            'humidity': int(humidity),
+            'factors': factors,
+            'summary': summary,
+        }
