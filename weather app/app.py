@@ -1,4 +1,4 @@
-import secrets, smtplib, os
+import secrets, smtplib, os, requests
 from flask import Flask, render_template, request, session, send_from_directory, jsonify
 from flask_cors import CORS
 from weather_logic import WeatherFetcher
@@ -258,6 +258,82 @@ def api_flight():
         'search_type': search_type,
         'search_query': search_query or ''
     })
+
+@app.route('/api/nearby-places', methods=['GET'])
+def api_nearby_places():
+    try:
+        lat = float(request.args.get('lat'))
+        lon = float(request.args.get('lon'))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Valid lat and lon parameters are required'}), 400
+
+    airports = flight_fetcher.get_nearby_airports(lat, lon, radius_km=180, limit=6)
+    attractions, hotels, hospitals = [], [], []
+
+    overpass_query = f"""
+    [out:json][timeout:12];
+    (
+      node["tourism"~"attraction|museum|viewpoint|theme_park"](around:8000,{lat},{lon});
+      way["tourism"~"attraction|museum|viewpoint|theme_park"](around:8000,{lat},{lon});
+      node["tourism"~"hotel|resort|guest_house"](around:8000,{lat},{lon});
+      way["tourism"~"hotel|resort|guest_house"](around:8000,{lat},{lon});
+      node["amenity"~"hospital|clinic"](around:8000,{lat},{lon});
+      way["amenity"~"hospital|clinic"](around:8000,{lat},{lon});
+    );
+    out center 60;
+    """
+    try:
+        resp = requests.post(
+            'https://overpass-api.de/api/interpreter',
+            data={'data': overpass_query},
+            timeout=12
+        )
+        if resp.status_code == 200:
+            elements = resp.json().get('elements', [])
+            seen_names = set()
+            for el in elements:
+                tags = el.get('tags') or {}
+                name = tags.get('name') or tags.get('name:en')
+                if not name or name in seen_names:
+                    continue
+                el_lat = el.get('lat') or (el.get('center') or {}).get('lat')
+                el_lon = el.get('lon') or (el.get('center') or {}).get('lon')
+                if el_lat is None or el_lon is None:
+                    continue
+                seen_names.add(name)
+                dist = round(flight_fetcher._haversine_km(lat, lon, float(el_lat), float(el_lon)), 1)
+                tourism = tags.get('tourism', '')
+                amenity = tags.get('amenity', '')
+
+                item = {
+                    'name': name,
+                    'lat': float(el_lat),
+                    'lon': float(el_lon),
+                    'distance_km': dist,
+                }
+                if amenity in ('hospital', 'clinic') and len(hospitals) < 8:
+                    item['category'] = 'hospital'
+                    hospitals.append(item)
+                elif tourism in ('hotel', 'resort', 'guest_house') and len(hotels) < 8:
+                    item['category'] = 'hotel'
+                    hotels.append(item)
+                elif tourism in ('attraction', 'museum', 'viewpoint', 'theme_park') and len(attractions) < 8:
+                    item['category'] = 'attraction'
+                    attractions.append(item)
+    except requests.RequestException:
+        pass
+
+    attractions.sort(key=lambda x: x['distance_km'])
+    hotels.sort(key=lambda x: x['distance_km'])
+    hospitals.sort(key=lambda x: x['distance_km'])
+
+    return jsonify({
+        'airports': airports,
+        'attractions': attractions,
+        'hotels': hotels,
+        'hospitals': hospitals,
+    })
+
 
 @app.route('/')
 def index_spa():

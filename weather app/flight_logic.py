@@ -1,5 +1,6 @@
 import os
 import json
+import math
 import requests
 from dotenv import load_dotenv
 
@@ -71,6 +72,42 @@ class FlightFetcher:
                 if ap.get('city'):
                     return ap['city']
         return airport_name or target
+
+    @staticmethod
+    def _haversine_km(lat1, lon1, lat2, lon2):
+        r = 6371.0
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp = math.radians(lat2 - lat1)
+        dl = math.radians(lon2 - lon1)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+    def get_nearby_airports(self, lat, lon, radius_km=150, limit=6):
+        """Return nearest airports with valid IATA codes within radius_km."""
+        airports = self._get_airports_data()
+        results = []
+        for ap in airports.values():
+            iata = str(ap.get('iata', '')).strip()
+            ap_lat = ap.get('lat')
+            ap_lon = ap.get('lon')
+            if not iata or iata == '\\N' or len(iata) != 3 or ap_lat is None or ap_lon is None:
+                continue
+            try:
+                dist = self._haversine_km(float(lat), float(lon), float(ap_lat), float(ap_lon))
+            except (TypeError, ValueError):
+                continue
+            if dist <= radius_km:
+                results.append({
+                    'name': f"{ap.get('name', iata)} ({iata})",
+                    'iata': iata,
+                    'city': ap.get('city', ''),
+                    'lat': float(ap_lat),
+                    'lon': float(ap_lon),
+                    'distance_km': round(dist, 1),
+                    'category': 'airport',
+                })
+        results.sort(key=lambda x: x['distance_km'])
+        return results[:limit]
 
     def fetch_flight(self, flight_number):
         if not flight_number or not str(flight_number).strip():
