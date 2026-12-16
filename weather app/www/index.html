@@ -14,6 +14,8 @@
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script>tailwind.config = { darkMode: 'class' }</script>
     <style>
@@ -561,6 +563,57 @@
                         </div>
                     </template>
 
+                    <!-- Interactive Weather & Places Map -->
+                    <div class="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-[3rem] shadow-2xl border dark:border-slate-800 space-y-4">
+                        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div>
+                                <p class="text-[10px] font-black text-blue-500 uppercase tracking-widest">Live Radar & Nearby Explorer</p>
+                                <h3 class="text-xl md:text-2xl font-black mt-1">
+                                    🗺️ Interactive Weather & Places Map
+                                </h3>
+                            </div>
+                            <!-- Weather Layer Toggles -->
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" @click="toggleMapLayer('rain')"
+                                    :class="mapLayers.rain ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-black transition">🌧️ Rain Radar</button>
+                                <button type="button" @click="toggleMapLayer('cloud')"
+                                    :class="mapLayers.cloud ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-black transition">☁️ Cloud Cover</button>
+                                <button type="button" @click="toggleMapLayer('wind')"
+                                    :class="mapLayers.wind ? 'bg-teal-600 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-black transition">💨 Wind Vectors</button>
+                            </div>
+                        </div>
+
+                        <!-- Place Category Toggles -->
+                        <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+                            <button type="button" @click="togglePlaceFilter('airports')"
+                                :class="placeFilters.airports ? 'bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/40' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-transparent'"
+                                class="px-3 py-1.5 rounded-full border transition">
+                                ✈️ Airports (<span x-text="nearbyPlaces.airports?.length || 0"></span>)
+                            </button>
+                            <button type="button" @click="togglePlaceFilter('attractions')"
+                                :class="placeFilters.attractions ? 'bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/40' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-transparent'"
+                                class="px-3 py-1.5 rounded-full border transition">
+                                🏛️ Attractions (<span x-text="nearbyPlaces.attractions?.length || 0"></span>)
+                            </button>
+                            <button type="button" @click="togglePlaceFilter('hotels')"
+                                :class="placeFilters.hotels ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-transparent'"
+                                class="px-3 py-1.5 rounded-full border transition">
+                                🏨 Hotels (<span x-text="nearbyPlaces.hotels?.length || 0"></span>)
+                            </button>
+                            <button type="button" @click="togglePlaceFilter('hospitals')"
+                                :class="placeFilters.hospitals ? 'bg-red-500/20 text-red-700 dark:text-red-300 border-red-500/40' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-transparent'"
+                                class="px-3 py-1.5 rounded-full border transition">
+                                🏥 Hospitals (<span x-text="nearbyPlaces.hospitals?.length || 0"></span>)
+                            </button>
+                            <span x-show="isLoadingPlaces" class="text-[11px] text-blue-500 animate-pulse ml-auto">Loading nearby places...</span>
+                        </div>
+
+                        <div id="weatherPlacesMap" class="w-full h-[420px] rounded-[2rem] overflow-hidden border dark:border-slate-800 z-0"></div>
+                    </div>
+
                     <div class="bg-white dark:bg-slate-900 p-8 rounded-[3rem] shadow-2xl border dark:border-slate-800">
                         <h3 id="newsTitle"
                             class="text-xs font-bold text-red-500 uppercase tracking-widest mb-6 flex items-center gap-2">
@@ -620,6 +673,10 @@
                 news: [],
                 packing_list: null,
                 travel_comfort: null,
+                mapLayers: { rain: true, cloud: false, wind: false },
+                placeFilters: { airports: true, attractions: true, hotels: true, hospitals: true },
+                nearbyPlaces: { airports: [], attractions: [], hotels: [], hospitals: [] },
+                isLoadingPlaces: false,
                 checkedItems: {},
                 customPackingItems: [],
                 customPackingItem: '',
@@ -677,6 +734,7 @@
                         if (this.data) {
                             fetchExchangeRate(this.data.location.country);
                             startClock(this.data.location.tz_id);
+                            this.initWeatherMap();
                         } else {
                             startClock(Intl.DateTimeFormat().resolvedOptions().timeZone);
                         }
@@ -757,6 +815,158 @@
                     if (type === 'excellent') return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500';
                     if (type === 'indoor') return 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500';
                     return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500';
+                },
+
+                async initWeatherMap() {
+                    if (!this.data?.location || typeof L === 'undefined') return;
+                    const lat = parseFloat(this.data.location.lat);
+                    const lon = parseFloat(this.data.location.lon);
+                    if (Number.isNaN(lat) || Number.isNaN(lon)) return;
+
+                    const mapEl = document.getElementById('weatherPlacesMap');
+                    if (!mapEl) return;
+
+                    if (!window._wpMap) {
+                        window._wpMap = L.map('weatherPlacesMap', { zoomControl: true }).setView([lat, lon], 11);
+                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                            maxZoom: 18,
+                            attribution: '&copy; OpenStreetMap contributors'
+                        }).addTo(window._wpMap);
+                        window._wpPlaceGroup = L.layerGroup().addTo(window._wpMap);
+                        window._wpWindGroup = L.layerGroup().addTo(window._wpMap);
+                    } else {
+                        window._wpMap.setView([lat, lon], 11);
+                    }
+
+                    setTimeout(() => window._wpMap && window._wpMap.invalidateSize(), 200);
+                    await this.updateWeatherLayers(lat, lon);
+                    await this.loadNearbyPlaces(lat, lon);
+                },
+
+                async updateWeatherLayers(lat, lon) {
+                    if (!window._wpMap) return;
+                    if (window._wpRainLayer) { window._wpMap.removeLayer(window._wpRainLayer); window._wpRainLayer = null; }
+                    if (window._wpCloudLayer) { window._wpMap.removeLayer(window._wpCloudLayer); window._wpCloudLayer = null; }
+                    if (window._wpWindGroup) window._wpWindGroup.clearLayers();
+
+                    if (this.mapLayers.rain || this.mapLayers.cloud) {
+                        try {
+                            const rv = await fetch('https://api.rainviewer.com/public/weather-maps.json').then(r => r.json());
+                            const host = rv.host || 'https://tilecache.rainviewer.com';
+                            if (this.mapLayers.rain && rv.radar?.past?.length) {
+                                const latestRadar = rv.radar.past[rv.radar.past.length - 1].path;
+                                window._wpRainLayer = L.tileLayer(`${host}${latestRadar}/256/{z}/{x}/{y}/2/1_1.png`, {
+                                    opacity: 0.65,
+                                    zIndex: 400
+                                }).addTo(window._wpMap);
+                            }
+                            if (this.mapLayers.cloud && rv.satellite?.infrared?.length) {
+                                const latestCloud = rv.satellite.infrared[rv.satellite.infrared.length - 1].path;
+                                window._wpCloudLayer = L.tileLayer(`${host}${latestCloud}/256/{z}/{x}/{y}/0/0_0.png`, {
+                                    opacity: 0.5,
+                                    zIndex: 350
+                                }).addTo(window._wpMap);
+                            }
+                        } catch (e) {
+                            console.warn('RainViewer tile fetch failed', e);
+                        }
+                    }
+
+                    if (this.mapLayers.wind && window._wpWindGroup) {
+                        const offsets = [
+                            [0, 0], [0.18, 0], [-0.18, 0], [0, 0.22], [0, -0.22]
+                        ];
+                        for (const [dLat, dLon] of offsets) {
+                            const pLat = (lat + dLat).toFixed(3);
+                            const pLon = (lon + dLon).toFixed(3);
+                            try {
+                                const om = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${pLat}&longitude=${pLon}&current=wind_speed_10m,wind_direction_10m`).then(r => r.json());
+                                const spd = om?.current?.wind_speed_10m;
+                                const dir = om?.current?.wind_direction_10m;
+                                if (spd !== undefined && dir !== undefined) {
+                                    const icon = L.divIcon({
+                                        className: '',
+                                        html: `<div style="display:flex;align-items:center;gap:3px;background:rgba(13,148,136,0.9);color:#fff;padding:2px 6px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">
+                                            <span style="display:inline-block;transform:rotate(${dir}deg);">↓</span>
+                                            <span>${Math.round(spd)} km/h</span>
+                                        </div>`,
+                                        iconSize: [72, 22],
+                                        iconAnchor: [36, 11]
+                                    });
+                                    L.marker([parseFloat(pLat), parseFloat(pLon)], { icon }).addTo(window._wpWindGroup);
+                                }
+                            } catch (e) { /* skip single point */ }
+                        }
+                    }
+                },
+
+                async toggleMapLayer(layerKey) {
+                    this.mapLayers[layerKey] = !this.mapLayers[layerKey];
+                    if (this.data?.location) {
+                        await this.updateWeatherLayers(parseFloat(this.data.location.lat), parseFloat(this.data.location.lon));
+                    }
+                },
+
+                async loadNearbyPlaces(lat, lon) {
+                    this.isLoadingPlaces = true;
+                    try {
+                        const res = await fetch(`${this.API_BASE_URL}/api/nearby-places?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+                        if (res.ok) {
+                            this.nearbyPlaces = await res.json();
+                            this.renderPlaceMarkers();
+                        }
+                    } catch (e) {
+                        console.warn('Nearby places fetch failed', e);
+                    } finally {
+                        this.isLoadingPlaces = false;
+                    }
+                },
+
+                togglePlaceFilter(cat) {
+                    this.placeFilters[cat] = !this.placeFilters[cat];
+                    this.renderPlaceMarkers();
+                },
+
+                renderPlaceMarkers() {
+                    if (!window._wpMap || !window._wpPlaceGroup) return;
+                    window._wpPlaceGroup.clearLayers();
+
+                    if (this.data?.location) {
+                        const cLat = parseFloat(this.data.location.lat);
+                        const cLon = parseFloat(this.data.location.lon);
+                        const centerIcon = L.divIcon({
+                            className: '',
+                            html: `<div style="background:#2563eb;color:#fff;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);">📍</div>`,
+                            iconSize: [28, 28],
+                            iconAnchor: [14, 14]
+                        });
+                        L.marker([cLat, cLon], { icon: centerIcon })
+                            .bindPopup(`<b>${this.data.location.name}</b><br>Current Destination (${this.data.current?.temp_c ?? ''}°C)`)
+                            .addTo(window._wpPlaceGroup);
+                    }
+
+                    const catConfig = [
+                        { key: 'airports', emoji: '✈️', color: '#0284c7', label: 'Airport' },
+                        { key: 'attractions', emoji: '🏛️', color: '#7c3aed', label: 'Attraction' },
+                        { key: 'hotels', emoji: '🏨', color: '#d97706', label: 'Hotel' },
+                        { key: 'hospitals', emoji: '🏥', color: '#dc2626', label: 'Hospital' }
+                    ];
+
+                    for (const cfg of catConfig) {
+                        if (!this.placeFilters[cfg.key]) continue;
+                        const list = this.nearbyPlaces[cfg.key] || [];
+                        for (const p of list) {
+                            const icon = L.divIcon({
+                                className: '',
+                                html: `<div style="background:${cfg.color};color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">${cfg.emoji}</div>`,
+                                iconSize: [26, 26],
+                                iconAnchor: [13, 13]
+                            });
+                            L.marker([p.lat, p.lon], { icon })
+                                .bindPopup(`<b>${p.name}</b><br><span style="color:${cfg.color};font-weight:700;">${cfg.label}</span> • ${p.distance_km} km away`)
+                                .addTo(window._wpPlaceGroup);
+                        }
+                    }
                 },
 
                 renderCharts() {
