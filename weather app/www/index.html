@@ -100,11 +100,19 @@
                 <form @submit.prevent="submitSearch()" id="searchForm"
                     class="order-1 lg:order-none bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] shadow-2xl space-y-4 border dark:border-slate-800">
                     <div class="space-y-1">
-                        <label id="labelCity1" class="text-[10px] font-bold text-blue-500 ml-2 uppercase">Primary
-                            City</label>
+                        <div class="flex items-center justify-between">
+                            <label id="labelCity1" class="text-[10px] font-bold text-blue-500 ml-2 uppercase">Primary
+                                City</label>
+                            <button type="button" @click="detectLiveLocation(false)" :disabled="isLocating"
+                                class="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 disabled:opacity-50">
+                                <span x-text="isLocating ? '⏳ Locating...' : '📍 Live Location'"></span>
+                            </button>
+                        </div>
                         <input type="text" x-model="searchForm.city" id="cityInput" placeholder="Enter City Name"
                             required
                             class="w-full p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border-none outline-none focus:ring-2 focus:ring-blue-500 transition">
+                        <p x-show="locationStatus" x-text="locationStatus"
+                            class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 ml-2 pt-0.5"></p>
                     </div>
                     <div class="space-y-1 border-t dark:border-slate-800 pt-4">
                         <label id="labelCity2" class="text-[10px] font-bold text-slate-400 ml-2 uppercase">Compare with
@@ -680,23 +688,91 @@
                 checkedItems: {},
                 customPackingItems: [],
                 customPackingItem: '',
+                isLocating: false,
+                locationStatus: '',
                 searchForm: { city: '', city2: '', email: '', phone: '' },
 
                 async init() {
-                    try {
-                        const res = await fetch(`${this.API_BASE_URL}/api/weather`);
-                        const json = await res.json();
-                        this.updateState(json);
-                    } catch (e) {
-                        console.error('Initial fetch failed', e);
-                        // Show a helpful offline message instead of doing nothing
-                        document.getElementById('live-clock').innerText = "OFFLINE";
+                    if (localStorage.lang) { document.getElementById('langSelect').value = localStorage.lang; changeLanguage(); }
+                    await this.detectLiveLocation(true);
+                },
+
+                async detectLiveLocation(isAutoStartup = false) {
+                    this.isLocating = true;
+                    if (isAutoStartup) {
+                        this.locationStatus = '📡 Detecting live location...';
                     }
 
-                    if (localStorage.lang) { document.getElementById('langSelect').value = localStorage.lang; changeLanguage(); }
+                    const fetchByCoords = async (lat, lon) => {
+                        const res = await fetch(`${this.API_BASE_URL}/api/weather`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                city: `${lat.toFixed(4)},${lon.toFixed(4)}`,
+                                city2: this.searchForm.city2 || '',
+                                email: this.searchForm.email || '',
+                                phone: this.searchForm.phone || ''
+                            })
+                        });
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        const json = await res.json();
+                        this.updateState(json);
+                        if (json?.data?.location?.name) {
+                            this.searchForm.city = json.data.location.name;
+                        }
+                        this.locationStatus = '📍 Live GPS Location Active';
+                    };
+
+                    const fallbackAutoIp = async () => {
+                        try {
+                            const res = await fetch(`${this.API_BASE_URL}/api/weather?auto_ip=1`);
+                            const json = await res.json();
+                            this.updateState(json);
+                            if (json?.data?.location?.name && !this.searchForm.city) {
+                                this.searchForm.city = json.data.location.name;
+                            }
+                            this.locationStatus = json?.data ? '🌐 Auto-detected Location' : '';
+                        } catch (e) {
+                            console.error('Initial fetch failed', e);
+                            this.locationStatus = '';
+                            document.getElementById('live-clock').innerText = "OFFLINE";
+                        }
+                    };
+
+                    if (!('geolocation' in navigator)) {
+                        if (isAutoStartup) {
+                            await fallbackAutoIp();
+                        } else {
+                            alert('Geolocation is not supported by your browser/device.');
+                        }
+                        this.isLocating = false;
+                        return;
+                    }
+
+                    try {
+                        const pos = await new Promise((resolve, reject) => {
+                            navigator.geolocation.getCurrentPosition(resolve, reject, {
+                                enableHighAccuracy: true,
+                                timeout: 6000,
+                                maximumAge: 60000
+                            });
+                        });
+                        await fetchByCoords(pos.coords.latitude, pos.coords.longitude);
+                    } catch (err) {
+                        console.warn('Geolocation unavailable/denied, falling back:', err?.message || err);
+                        if (isAutoStartup) {
+                            await fallbackAutoIp();
+                        } else {
+                            alert('Unable to access live GPS location. Please allow location permission and try again.');
+                            this.locationStatus = '';
+                        }
+                    } finally {
+                        this.isLocating = false;
+                    }
                 },
 
                 async submitSearch() {
+                    this.locationStatus = '';
                     try {
                         const res = await fetch(`${this.API_BASE_URL}/api/weather`, {
                             method: 'POST',

@@ -116,6 +116,8 @@ def api_weather():
     else:
         city = session.get('last_city')
         city2 = session.get('last_city2')
+        if not city and request.args.get('auto_ip') == '1':
+            city = 'auto:ip'
         if city:
             weather_data = fetcher.fetch_weather(city)
             if city2:
