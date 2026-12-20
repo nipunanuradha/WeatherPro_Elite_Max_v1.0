@@ -620,6 +620,34 @@
                         </div>
 
                         <div id="weatherPlacesMap" class="w-full h-[420px] rounded-[2rem] overflow-hidden border dark:border-slate-800 z-0"></div>
+
+                        <!-- Nearest Places List with Live Distance -->
+                        <div class="pt-2 space-y-3" x-show="getVisiblePlaces().length > 0 || isLoadingPlaces">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    📍 Nearest Places <span x-text="userCoords.lat !== null ? 'from Your Live Location' : 'near ' + (data?.location?.name || 'Destination')"></span>
+                                </p>
+                                <span class="text-[11px] font-bold text-blue-500" x-text="getVisiblePlaces().length + ' places found (sorted by distance)'"></span>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[280px] overflow-y-auto pr-1">
+                                <template x-for="place in getVisiblePlaces()" :key="place.category + '-' + place.name + '-' + place.lat">
+                                    <button type="button" @click="focusPlaceOnMap(place)"
+                                        class="text-left p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-transparent hover:border-blue-500/40 transition flex items-center justify-between gap-3">
+                                        <div class="flex items-center gap-3 min-w-0">
+                                            <span class="w-9 h-9 rounded-xl flex items-center justify-center text-base shrink-0 bg-white dark:bg-slate-900 shadow-sm"
+                                                x-text="placeEmoji(place.category)"></span>
+                                            <div class="min-w-0">
+                                                <p class="text-xs font-black text-slate-800 dark:text-white truncate" x-text="place.name"></p>
+                                                <p class="text-[10px] font-bold uppercase text-slate-400" x-text="place.category"></p>
+                                            </div>
+                                        </div>
+                                        <span class="px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[11px] font-black whitespace-nowrap shrink-0"
+                                            x-text="place.distance_km + ' km'"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="bg-white dark:bg-slate-900 p-8 rounded-[3rem] shadow-2xl border dark:border-slate-800">
@@ -690,6 +718,7 @@
                 customPackingItem: '',
                 isLocating: false,
                 locationStatus: '',
+                userCoords: { lat: null, lon: null },
                 searchForm: { city: '', city2: '', email: '', phone: '' },
 
                 async init() {
@@ -757,6 +786,7 @@
                                 maximumAge: 60000
                             });
                         });
+                        this.userCoords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
                         await fetchByCoords(pos.coords.latitude, pos.coords.longitude);
                     } catch (err) {
                         console.warn('Geolocation unavailable/denied, falling back:', err?.message || err);
@@ -990,7 +1020,11 @@
                 async loadNearbyPlaces(lat, lon) {
                     this.isLoadingPlaces = true;
                     try {
-                        const res = await fetch(`${this.API_BASE_URL}/api/nearby-places?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+                        let url = `${this.API_BASE_URL}/api/nearby-places?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;
+                        if (this.userCoords.lat !== null && this.userCoords.lon !== null) {
+                            url += `&user_lat=${encodeURIComponent(this.userCoords.lat)}&user_lon=${encodeURIComponent(this.userCoords.lon)}`;
+                        }
+                        const res = await fetch(url);
                         if (res.ok) {
                             this.nearbyPlaces = await res.json();
                             this.renderPlaceMarkers();
@@ -1002,6 +1036,28 @@
                     }
                 },
 
+                placeEmoji(cat) {
+                    const map = { airport: '✈️', attraction: '🏛️', hotel: '🏨', hospital: '🏥' };
+                    return map[cat] || '📍';
+                },
+
+                getVisiblePlaces() {
+                    const all = [];
+                    if (this.placeFilters.attractions) all.push(...(this.nearbyPlaces.attractions || []));
+                    if (this.placeFilters.hotels) all.push(...(this.nearbyPlaces.hotels || []));
+                    if (this.placeFilters.hospitals) all.push(...(this.nearbyPlaces.hospitals || []));
+                    if (this.placeFilters.airports) all.push(...(this.nearbyPlaces.airports || []));
+                    return all.sort((a, b) => (a.distance_km ?? 9999) - (b.distance_km ?? 9999));
+                },
+
+                focusPlaceOnMap(place) {
+                    if (!window._wpMap || !place) return;
+                    window._wpMap.setView([place.lat, place.lon], 14, { animate: true });
+                    const key = `${place.category}-${place.name}-${place.lat}`;
+                    const marker = window._wpMarkersByKey?.[key];
+                    if (marker) marker.openPopup();
+                },
+
                 togglePlaceFilter(cat) {
                     this.placeFilters[cat] = !this.placeFilters[cat];
                     this.renderPlaceMarkers();
@@ -1010,6 +1066,19 @@
                 renderPlaceMarkers() {
                     if (!window._wpMap || !window._wpPlaceGroup) return;
                     window._wpPlaceGroup.clearLayers();
+                    window._wpMarkersByKey = {};
+
+                    if (this.userCoords.lat !== null && this.userCoords.lon !== null) {
+                        const userIcon = L.divIcon({
+                            className: '',
+                            html: `<div style="background:#10b981;color:#fff;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;border:3px solid #fff;box-shadow:0 2px 10px rgba(16,185,129,0.6);">🟢</div>`,
+                            iconSize: [30, 30],
+                            iconAnchor: [15, 15]
+                        });
+                        L.marker([this.userCoords.lat, this.userCoords.lon], { icon: userIcon, zIndexOffset: 1000 })
+                            .bindPopup(`<b>Your Live Location</b>`)
+                            .addTo(window._wpPlaceGroup);
+                    }
 
                     if (this.data?.location) {
                         const cLat = parseFloat(this.data.location.lat);
@@ -1032,6 +1101,7 @@
                         { key: 'hospitals', emoji: '🏥', color: '#dc2626', label: 'Hospital' }
                     ];
 
+                    const distLabel = this.userCoords.lat !== null ? 'from you' : 'away';
                     for (const cfg of catConfig) {
                         if (!this.placeFilters[cfg.key]) continue;
                         const list = this.nearbyPlaces[cfg.key] || [];
@@ -1042,9 +1112,10 @@
                                 iconSize: [26, 26],
                                 iconAnchor: [13, 13]
                             });
-                            L.marker([p.lat, p.lon], { icon })
-                                .bindPopup(`<b>${p.name}</b><br><span style="color:${cfg.color};font-weight:700;">${cfg.label}</span> • ${p.distance_km} km away`)
+                            const marker = L.marker([p.lat, p.lon], { icon })
+                                .bindPopup(`<b>${p.name}</b><br><span style="color:${cfg.color};font-weight:700;">${cfg.label}</span> • <b>${p.distance_km} km</b> ${distLabel}`)
                                 .addTo(window._wpPlaceGroup);
+                            window._wpMarkersByKey[`${p.category}-${p.name}-${p.lat}`] = marker;
                         }
                     }
                 },

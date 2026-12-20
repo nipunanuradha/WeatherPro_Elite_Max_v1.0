@@ -269,71 +269,91 @@ def api_nearby_places():
     except (TypeError, ValueError):
         return jsonify({'error': 'Valid lat and lon parameters are required'}), 400
 
-    airports = flight_fetcher.get_nearby_airports(lat, lon, radius_km=180, limit=6)
+    try:
+        user_lat = float(request.args.get('user_lat'))
+        user_lon = float(request.args.get('user_lon'))
+    except (TypeError, ValueError):
+        user_lat, user_lon = lat, lon
+
+    airports = flight_fetcher.get_nearby_airports(lat, lon, radius_km=200, limit=6)
+    for ap in airports:
+        ap['distance_km'] = round(flight_fetcher._haversine_km(user_lat, user_lon, ap['lat'], ap['lon']), 1)
+    airports.sort(key=lambda x: x['distance_km'])
+
     attractions, hotels, hospitals = [], [], []
 
     overpass_query = f"""
-    [out:json][timeout:12];
+    [out:json][timeout:15];
     (
-      node["tourism"~"attraction|museum|viewpoint|theme_park"](around:8000,{lat},{lon});
-      way["tourism"~"attraction|museum|viewpoint|theme_park"](around:8000,{lat},{lon});
-      node["tourism"~"hotel|resort|guest_house"](around:8000,{lat},{lon});
-      way["tourism"~"hotel|resort|guest_house"](around:8000,{lat},{lon});
-      node["amenity"~"hospital|clinic"](around:8000,{lat},{lon});
-      way["amenity"~"hospital|clinic"](around:8000,{lat},{lon});
+      nwr["tourism"~"attraction|museum|viewpoint|theme_park|zoo|gallery"](around:25000,{lat},{lon});
+      nwr["historic"~"monument|memorial|castle|ruins|archaeological_site"](around:25000,{lat},{lon});
+      nwr["tourism"~"hotel|resort|guest_house|hostel|motel|chalet"](around:25000,{lat},{lon});
+      nwr["amenity"~"hospital|clinic|doctors"](around:25000,{lat},{lon});
     );
-    out center 60;
+    out center 250;
     """
-    try:
-        resp = requests.post(
-            'https://overpass-api.de/api/interpreter',
-            data={'data': overpass_query},
-            timeout=12
-        )
-        if resp.status_code == 200:
-            elements = resp.json().get('elements', [])
-            seen_names = set()
-            for el in elements:
-                tags = el.get('tags') or {}
-                name = tags.get('name') or tags.get('name:en')
-                if not name or name in seen_names:
-                    continue
-                el_lat = el.get('lat') or (el.get('center') or {}).get('lat')
-                el_lon = el.get('lon') or (el.get('center') or {}).get('lon')
-                if el_lat is None or el_lon is None:
-                    continue
-                seen_names.add(name)
-                dist = round(flight_fetcher._haversine_km(lat, lon, float(el_lat), float(el_lon)), 1)
-                tourism = tags.get('tourism', '')
-                amenity = tags.get('amenity', '')
+    overpass_urls = [
+        'https://overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter',
+        'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    ]
+    elements = []
+    for url in overpass_urls:
+        try:
+            resp = requests.post(
+                url,
+                data={'data': overpass_query},
+                headers={'User-Agent': 'WeatherProElite/1.0'},
+                timeout=12
+            )
+            if resp.status_code == 200:
+                elements = resp.json().get('elements', [])
+                if elements:
+                    break
+        except requests.RequestException:
+            continue
 
-                item = {
-                    'name': name,
-                    'lat': float(el_lat),
-                    'lon': float(el_lon),
-                    'distance_km': dist,
-                }
-                if amenity in ('hospital', 'clinic') and len(hospitals) < 8:
-                    item['category'] = 'hospital'
-                    hospitals.append(item)
-                elif tourism in ('hotel', 'resort', 'guest_house') and len(hotels) < 8:
-                    item['category'] = 'hotel'
-                    hotels.append(item)
-                elif tourism in ('attraction', 'museum', 'viewpoint', 'theme_park') and len(attractions) < 8:
-                    item['category'] = 'attraction'
-                    attractions.append(item)
-    except requests.RequestException:
-        pass
+    seen_names = set()
+    for el in elements:
+        tags = el.get('tags') or {}
+        name = tags.get('name:en') or tags.get('name')
+        if not name or name in seen_names:
+            continue
+        el_lat = el.get('lat') or (el.get('center') or {}).get('lat')
+        el_lon = el.get('lon') or (el.get('center') or {}).get('lon')
+        if el_lat is None or el_lon is None:
+            continue
+        seen_names.add(name)
+        dist = round(flight_fetcher._haversine_km(user_lat, user_lon, float(el_lat), float(el_lon)), 1)
+        tourism = tags.get('tourism', '')
+        historic = tags.get('historic', '')
+        amenity = tags.get('amenity', '')
+
+        item = {
+            'name': name,
+            'lat': float(el_lat),
+            'lon': float(el_lon),
+            'distance_km': dist,
+        }
+        if amenity in ('hospital', 'clinic', 'doctors'):
+            item['category'] = 'hospital'
+            hospitals.append(item)
+        elif tourism in ('hotel', 'resort', 'guest_house', 'hostel', 'motel', 'chalet'):
+            item['category'] = 'hotel'
+            hotels.append(item)
+        elif tourism in ('attraction', 'museum', 'viewpoint', 'theme_park', 'zoo', 'gallery') or historic:
+            item['category'] = 'attraction'
+            attractions.append(item)
 
     attractions.sort(key=lambda x: x['distance_km'])
     hotels.sort(key=lambda x: x['distance_km'])
     hospitals.sort(key=lambda x: x['distance_km'])
 
     return jsonify({
-        'airports': airports,
-        'attractions': attractions,
-        'hotels': hotels,
-        'hospitals': hospitals,
+        'airports': airports[:6],
+        'attractions': attractions[:8],
+        'hotels': hotels[:8],
+        'hospitals': hospitals[:8],
     })
 
 
