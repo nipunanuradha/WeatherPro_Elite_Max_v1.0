@@ -933,14 +933,18 @@
                                 const latestRadar = rv.radar.past[rv.radar.past.length - 1].path;
                                 window._wpRainLayer = L.tileLayer(`${host}${latestRadar}/256/{z}/{x}/{y}/2/1_1.png`, {
                                     opacity: 0.65,
-                                    zIndex: 400
+                                    zIndex: 400,
+                                    maxNativeZoom: 7,
+                                    maxZoom: 18
                                 }).addTo(window._wpMap);
                             }
                             if (this.mapLayers.cloud && rv.satellite?.infrared?.length) {
                                 const latestCloud = rv.satellite.infrared[rv.satellite.infrared.length - 1].path;
                                 window._wpCloudLayer = L.tileLayer(`${host}${latestCloud}/256/{z}/{x}/{y}/0/0_0.png`, {
                                     opacity: 0.5,
-                                    zIndex: 350
+                                    zIndex: 350,
+                                    maxNativeZoom: 6,
+                                    maxZoom: 18
                                 }).addTo(window._wpMap);
                             }
                         } catch (e) {
