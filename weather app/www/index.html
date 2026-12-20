@@ -187,8 +187,99 @@
                         class="text-center p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-blue-500">0.00 LKR</div>
                 </div>
 
+                <!-- My Trips & Offline Mode Vault (Sidebar, below Currency) -->
                 <div
-                    class="order-5 lg:order-none bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] shadow-xl border dark:border-slate-800">
+                    class="order-5 lg:order-none bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] shadow-xl border dark:border-slate-800 space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <p class="text-[9px] font-black text-blue-500 uppercase tracking-widest">Offline Travel Vault</p>
+                            <h3 class="text-base font-black mt-0.5">🧳 My Trips</h3>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
+                            x-text="trips.length + ' Saved'"></span>
+                    </div>
+
+                    <!-- Add Trip Form (Compact for Sidebar) -->
+                    <form @submit.prevent="saveTrip()" class="space-y-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border dark:border-slate-800">
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="text" x-model="tripForm.origin" placeholder="From (Colombo)" required
+                                class="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
+                            <input type="text" x-model="tripForm.destination" placeholder="To (Bangkok)" required
+                                class="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="text" x-model="tripForm.dates" placeholder="Dates (Dec 20–25)" required
+                                class="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
+                            <input type="text" x-model="tripForm.flightNumber" placeholder="Flight (UL404)"
+                                class="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold uppercase outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <input type="text" x-model="tripForm.notes" placeholder="Notes (Hotel, etc.)"
+                            class="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
+                        <button type="submit"
+                            class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider shadow-md transition">
+                            + Save Trip
+                        </button>
+                    </form>
+
+                    <!-- Saved Trips List -->
+                    <div x-show="trips.length === 0" class="text-center py-3 text-[11px] text-slate-400 font-semibold">
+                        No trips saved yet. Save a trip to cache its forecast offline.
+                    </div>
+
+                    <div class="space-y-3 max-h-[360px] overflow-y-auto pr-1 no-scrollbar" x-show="trips.length > 0">
+                        <template x-for="trip in trips" :key="trip.id">
+                            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border dark:border-slate-700/70 space-y-2">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-black text-slate-800 dark:text-white truncate">
+                                            <span x-text="trip.origin"></span>
+                                            <span class="text-blue-500 mx-0.5">→</span>
+                                            <span x-text="trip.destination"></span>
+                                        </p>
+                                        <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                                            📅 <span x-text="trip.dates"></span>
+                                            <template x-if="trip.flightNumber">
+                                                <span class="ml-1 px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[9px] font-black"
+                                                    x-text="'✈️ ' + trip.flightNumber"></span>
+                                            </template>
+                                        </p>
+                                    </div>
+                                    <span :class="trip.cachedForecast ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'"
+                                        class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase whitespace-nowrap shrink-0"
+                                        x-text="trip.cachedForecast ? '✅ Cached' : 'No Cache'"></span>
+                                </div>
+
+                                <p x-show="trip.notes" class="text-[11px] text-slate-500 dark:text-slate-300 truncate" x-text="'📝 ' + trip.notes"></p>
+
+                                <div x-show="trip.cachedForecast?.data?.current" class="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 text-[10px]">
+                                    <span class="font-bold text-slate-600 dark:text-slate-300 truncate"
+                                        x-text="(trip.cachedForecast?.data?.current?.temp_c ?? '--') + '°C • ' + (trip.cachedForecast?.data?.current?.condition?.text || '')"></span>
+                                    <span class="text-[9px] text-slate-400 shrink-0 ml-1" x-text="trip.cachedAt || ''"></span>
+                                </div>
+
+                                <div class="flex gap-1.5 pt-0.5">
+                                    <button type="button" @click="loadTripWeather(trip)"
+                                        class="flex-1 px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition">
+                                        🌤️ Forecast
+                                    </button>
+                                    <template x-if="trip.flightNumber">
+                                        <a :href="'flight.html?flight=' + encodeURIComponent(trip.flightNumber)"
+                                            class="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 text-[11px] font-bold transition">
+                                            ✈️
+                                        </a>
+                                    </template>
+                                    <button type="button" @click="deleteTrip(trip.id)"
+                                        class="px-2.5 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[11px] font-bold transition">
+                                        🗑️
+                                    </button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <div
+                    class="order-6 lg:order-none bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] shadow-xl border dark:border-slate-800">
                     <h3 id="historyTitle" class="text-[10px] font-black text-slate-400 mb-4 uppercase tracking-widest">
                         Recent Activity</h3>
                     <div class="space-y-2">
@@ -692,92 +783,6 @@
                         </div>
                     </div>
                 </div> <!-- END x-show="data" -->
-
-                <!-- My Trips & Offline Mode Vault (Always Accessible) -->
-                <div class="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-[3rem] shadow-2xl border dark:border-slate-800 space-y-6">
-                    <div class="flex flex-wrap items-center justify-between gap-4">
-                        <div>
-                            <p class="text-[10px] font-black text-blue-500 uppercase tracking-widest">Offline Travel Planner (PWA)</p>
-                            <h3 class="text-xl md:text-2xl font-black mt-1">🧳 My Trips</h3>
-                        </div>
-                        <span class="px-3.5 py-1.5 rounded-full text-[11px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                            x-text="trips.length + ' Saved • Offline Ready'"></span>
-                    </div>
-
-                    <!-- Add Trip Form -->
-                    <form @submit.prevent="saveTrip()" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 p-4 rounded-3xl bg-slate-50 dark:bg-slate-800/70 border dark:border-slate-800">
-                        <input type="text" x-model="tripForm.origin" placeholder="From (e.g. Colombo)" required
-                            class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
-                        <input type="text" x-model="tripForm.destination" placeholder="To (e.g. Bangkok)" required
-                            class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
-                        <input type="text" x-model="tripForm.dates" placeholder="Dates (e.g. Dec 20–25)" required
-                            class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
-                        <input type="text" x-model="tripForm.flightNumber" placeholder="Flight (e.g. UL404)"
-                            class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold uppercase outline-none focus:ring-2 focus:ring-blue-500">
-                        <input type="text" x-model="tripForm.notes" placeholder="Notes (Hotel, etc.)"
-                            class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
-                        <button type="submit"
-                            class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider shadow-md transition">
-                            + Save Trip
-                        </button>
-                    </form>
-
-                    <!-- Saved Trips List -->
-                    <div x-show="trips.length === 0" class="text-center py-6 text-xs text-slate-400 font-semibold">
-                        No upcoming trips saved yet. Add a trip above to cache its forecast & details for offline viewing!
-                    </div>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4" x-show="trips.length > 0">
-                        <template x-for="trip in trips" :key="trip.id">
-                            <div class="p-5 rounded-3xl bg-slate-50 dark:bg-slate-800/80 border dark:border-slate-700/70 space-y-3">
-                                <div class="flex items-start justify-between gap-2">
-                                    <div>
-                                        <p class="text-base font-black text-slate-800 dark:text-white">
-                                            <span x-text="trip.origin"></span>
-                                            <span class="text-blue-500 mx-1">→</span>
-                                            <span x-text="trip.destination"></span>
-                                        </p>
-                                        <p class="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-                                            📅 <span x-text="trip.dates"></span>
-                                            <template x-if="trip.flightNumber">
-                                                <span class="ml-2 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[10px] font-black"
-                                                    x-text="'✈️ ' + trip.flightNumber"></span>
-                                            </template>
-                                        </p>
-                                    </div>
-                                    <span :class="trip.cachedForecast ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'"
-                                        class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase whitespace-nowrap"
-                                        x-text="trip.cachedForecast ? '✅ Offline Cached' : 'No Cache'"></span>
-                                </div>
-
-                                <p x-show="trip.notes" class="text-xs text-slate-500 dark:text-slate-300" x-text="'📝 ' + trip.notes"></p>
-
-                                <div x-show="trip.cachedForecast?.data?.current" class="flex items-center justify-between px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 text-xs">
-                                    <span class="font-bold text-slate-600 dark:text-slate-300"
-                                        x-text="(trip.cachedForecast?.data?.current?.temp_c ?? '--') + '°C • ' + (trip.cachedForecast?.data?.current?.condition?.text || '')"></span>
-                                    <span class="text-[10px] text-slate-400" x-text="trip.cachedAt ? 'Cached ' + trip.cachedAt : ''"></span>
-                                </div>
-
-                                <div class="flex flex-wrap gap-2 pt-1">
-                                    <button type="button" @click="loadTripWeather(trip)"
-                                        class="flex-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
-                                        🌤️ View Forecast
-                                    </button>
-                                    <template x-if="trip.flightNumber">
-                                        <a :href="'flight.html?flight=' + encodeURIComponent(trip.flightNumber)"
-                                            class="px-3 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 text-xs font-bold transition">
-                                            ✈️ Flight
-                                        </a>
-                                    </template>
-                                    <button type="button" @click="deleteTrip(trip.id)"
-                                        class="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-500 text-xs font-bold transition">
-                                        🗑️
-                                    </button>
-                                </div>
-                            </div>
-                        </template>
-                    </div>
-                </div>
             </main>
         </div>
         <!-- Footer Section -->
