@@ -77,6 +77,23 @@
                 Flights</a>
         </div>
 
+        <!-- Offline Mode Banner -->
+        <div x-show="isOfflineMode" x-cloak
+            class="mb-6 p-4 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="text-xl">📡</span>
+                <div>
+                    <p class="text-xs font-black uppercase tracking-wider">Offline Mode Active</p>
+                    <p class="text-xs opacity-90"
+                        x-text="offlineSavedAt ? 'Showing last cached flight details (Saved: ' + offlineSavedAt + ')' : 'Showing cached flight info'"></p>
+                </div>
+            </div>
+            <button type="button" @click="init()"
+                class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-black hover:bg-amber-600 transition">
+                Retry Online
+            </button>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <aside class="contents lg:block lg:col-span-3 lg:space-y-6">
                 <form @submit.prevent="submitSearch()"
@@ -475,13 +492,35 @@
                 searchForm: { search_type: 'flight', search_query: '' },
                 isSearched: false,
                 isLoading: false,
+                isOfflineMode: !navigator.onLine,
+                offlineSavedAt: '',
 
                 async init() {
+                    window.addEventListener('online', () => { this.isOfflineMode = false; });
+                    window.addEventListener('offline', () => { this.isOfflineMode = true; });
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const flightParam = urlParams.get('flight');
+
+                    if (!navigator.onLine) {
+                        this.loadOfflineFlight();
+                        return;
+                    }
+
+                    if (flightParam) {
+                        this.searchForm.search_type = 'flight';
+                        this.searchForm.search_query = flightParam.trim().toUpperCase();
+                        await this.submitSearch();
+                        return;
+                    }
+
                     try {
                         const res = await fetch(`${this.API_BASE_URL}/api/flight`);
                         const json = await res.json();
                         this.updateState(json);
-                    } catch (e) { console.error('Initial fetch failed', e); }
+                    } catch (e) {
+                        console.error('Initial fetch failed', e);
+                        this.loadOfflineFlight();
+                    }
                 },
                 async submitSearch() {
                     this.isLoading = true;
@@ -493,11 +532,14 @@
                         });
                         if (!res.ok) throw new Error("HTTP Status " + res.status);
                         const json = await res.json();
+                        this.isOfflineMode = false;
                         this.updateState(json);
                         this.isSearched = true;
                     } catch (e) {
                         console.error('Search failed', e);
-                        alert("Could not connect to the Backend API! Make sure 'python app.py' is running and there are no CORS errors.\nError detail: " + e.message);
+                        if (!this.loadOfflineFlight()) {
+                            alert("Could not connect to the Backend API! Make sure 'python app.py' is running and there are no CORS errors.\nError detail: " + e.message);
+                        }
                     }
                     this.isLoading = false;
                 },
@@ -521,6 +563,39 @@
                         this.searchForm.search_query = json.search_query;
                         this.isSearched = true;
                     }
+                    if (json?.data && !this.isOfflineMode) {
+                        this.cacheFlightOffline(json);
+                    }
+                },
+                cacheFlightOffline(json) {
+                    try {
+                        const savedAt = new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                        const payload = { json, savedAt };
+                        localStorage.setItem('weatherpro_last_flight_v1', JSON.stringify(payload));
+                        this.offlineSavedAt = savedAt;
+                        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                            navigator.serviceWorker.controller.postMessage({
+                                type: 'CACHE_OFFLINE_SNAPSHOT',
+                                key: 'last_flight',
+                                data: payload
+                            });
+                        }
+                    } catch (e) { /* ignore storage errors */ }
+                },
+                loadOfflineFlight() {
+                    try {
+                        const raw = localStorage.getItem('weatherpro_last_flight_v1');
+                        if (!raw) return false;
+                        const parsed = JSON.parse(raw);
+                        if (parsed?.json?.data) {
+                            this.isOfflineMode = true;
+                            this.offlineSavedAt = parsed.savedAt || '';
+                            this.updateState(parsed.json);
+                            this.isSearched = true;
+                            return true;
+                        }
+                    } catch (e) { /* ignore */ }
+                    return false;
                 },
                 formatDate(dateStr) {
                     if (!dateStr) return '';
@@ -574,6 +649,11 @@
         if (localStorage.theme === 'dark') {
             document.getElementById('theme-tag').classList.add('dark');
             document.getElementById('theme-icon').innerText = '🌙';
+        }
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(() => {});
+            });
         }
     </script>
 </body>

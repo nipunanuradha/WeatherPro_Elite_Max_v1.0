@@ -95,6 +95,23 @@
                 Flights</a>
         </div>
 
+        <!-- Offline Mode Banner -->
+        <div x-show="isOfflineMode" x-cloak
+            class="mb-6 p-4 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="text-xl">📡</span>
+                <div>
+                    <p class="text-xs font-black uppercase tracking-wider">Offline Mode Active (No Internet / Roaming)</p>
+                    <p class="text-xs opacity-90"
+                        x-text="offlineSavedAt ? 'Showing cached forecast & trips (Last synced: ' + offlineSavedAt + ')' : 'Showing saved trips & offline cached data'"></p>
+                </div>
+            </div>
+            <button type="button" @click="init()"
+                class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-black hover:bg-amber-600 transition">
+                Retry Online
+            </button>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <aside class="contents lg:block lg:col-span-3 lg:space-y-6">
                 <form @submit.prevent="submitSearch()" id="searchForm"
@@ -675,6 +692,92 @@
                         </div>
                     </div>
                 </div> <!-- END x-show="data" -->
+
+                <!-- My Trips & Offline Mode Vault (Always Accessible) -->
+                <div class="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-[3rem] shadow-2xl border dark:border-slate-800 space-y-6">
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <p class="text-[10px] font-black text-blue-500 uppercase tracking-widest">Offline Travel Planner (PWA)</p>
+                            <h3 class="text-xl md:text-2xl font-black mt-1">🧳 My Trips</h3>
+                        </div>
+                        <span class="px-3.5 py-1.5 rounded-full text-[11px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            x-text="trips.length + ' Saved • Offline Ready'"></span>
+                    </div>
+
+                    <!-- Add Trip Form -->
+                    <form @submit.prevent="saveTrip()" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 p-4 rounded-3xl bg-slate-50 dark:bg-slate-800/70 border dark:border-slate-800">
+                        <input type="text" x-model="tripForm.origin" placeholder="From (e.g. Colombo)" required
+                            class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
+                        <input type="text" x-model="tripForm.destination" placeholder="To (e.g. Bangkok)" required
+                            class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
+                        <input type="text" x-model="tripForm.dates" placeholder="Dates (e.g. Dec 20–25)" required
+                            class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
+                        <input type="text" x-model="tripForm.flightNumber" placeholder="Flight (e.g. UL404)"
+                            class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold uppercase outline-none focus:ring-2 focus:ring-blue-500">
+                        <input type="text" x-model="tripForm.notes" placeholder="Notes (Hotel, etc.)"
+                            class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
+                        <button type="submit"
+                            class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider shadow-md transition">
+                            + Save Trip
+                        </button>
+                    </form>
+
+                    <!-- Saved Trips List -->
+                    <div x-show="trips.length === 0" class="text-center py-6 text-xs text-slate-400 font-semibold">
+                        No upcoming trips saved yet. Add a trip above to cache its forecast & details for offline viewing!
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4" x-show="trips.length > 0">
+                        <template x-for="trip in trips" :key="trip.id">
+                            <div class="p-5 rounded-3xl bg-slate-50 dark:bg-slate-800/80 border dark:border-slate-700/70 space-y-3">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div>
+                                        <p class="text-base font-black text-slate-800 dark:text-white">
+                                            <span x-text="trip.origin"></span>
+                                            <span class="text-blue-500 mx-1">→</span>
+                                            <span x-text="trip.destination"></span>
+                                        </p>
+                                        <p class="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                                            📅 <span x-text="trip.dates"></span>
+                                            <template x-if="trip.flightNumber">
+                                                <span class="ml-2 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[10px] font-black"
+                                                    x-text="'✈️ ' + trip.flightNumber"></span>
+                                            </template>
+                                        </p>
+                                    </div>
+                                    <span :class="trip.cachedForecast ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'"
+                                        class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase whitespace-nowrap"
+                                        x-text="trip.cachedForecast ? '✅ Offline Cached' : 'No Cache'"></span>
+                                </div>
+
+                                <p x-show="trip.notes" class="text-xs text-slate-500 dark:text-slate-300" x-text="'📝 ' + trip.notes"></p>
+
+                                <div x-show="trip.cachedForecast?.data?.current" class="flex items-center justify-between px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 text-xs">
+                                    <span class="font-bold text-slate-600 dark:text-slate-300"
+                                        x-text="(trip.cachedForecast?.data?.current?.temp_c ?? '--') + '°C • ' + (trip.cachedForecast?.data?.current?.condition?.text || '')"></span>
+                                    <span class="text-[10px] text-slate-400" x-text="trip.cachedAt ? 'Cached ' + trip.cachedAt : ''"></span>
+                                </div>
+
+                                <div class="flex flex-wrap gap-2 pt-1">
+                                    <button type="button" @click="loadTripWeather(trip)"
+                                        class="flex-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
+                                        🌤️ View Forecast
+                                    </button>
+                                    <template x-if="trip.flightNumber">
+                                        <a :href="'flight.html?flight=' + encodeURIComponent(trip.flightNumber)"
+                                            class="px-3 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 text-xs font-bold transition">
+                                            ✈️ Flight
+                                        </a>
+                                    </template>
+                                    <button type="button" @click="deleteTrip(trip.id)"
+                                        class="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-500 text-xs font-bold transition">
+                                        🗑️
+                                    </button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
             </main>
         </div>
         <!-- Footer Section -->
@@ -719,10 +822,21 @@
                 isLocating: false,
                 locationStatus: '',
                 userCoords: { lat: null, lon: null },
+                isOfflineMode: !navigator.onLine,
+                offlineSavedAt: '',
+                trips: [],
+                tripForm: { origin: '', destination: '', dates: '', flightNumber: '', notes: '' },
                 searchForm: { city: '', city2: '', email: '', phone: '' },
 
                 async init() {
+                    this.loadTrips();
+                    window.addEventListener('online', () => { this.isOfflineMode = false; });
+                    window.addEventListener('offline', () => { this.isOfflineMode = true; });
                     if (localStorage.lang) { document.getElementById('langSelect').value = localStorage.lang; changeLanguage(); }
+                    if (!navigator.onLine) {
+                        this.loadOfflineForecast();
+                        return;
+                    }
                     await this.detectLiveLocation(true);
                 },
 
@@ -764,7 +878,7 @@
                         } catch (e) {
                             console.error('Initial fetch failed', e);
                             this.locationStatus = '';
-                            document.getElementById('live-clock').innerText = "OFFLINE";
+                            this.loadOfflineForecast();
                         }
                     };
 
@@ -810,10 +924,13 @@
                             body: JSON.stringify(this.searchForm)
                         });
                         const json = await res.json();
+                        this.isOfflineMode = false;
                         this.updateState(json);
                     } catch (e) {
                         console.error('Search failed', e);
-                        alert("Could not connect to the Backend API! Make sure 'python app.py' is running and there are no CORS errors.");
+                        if (!this.loadOfflineForecast(this.searchForm.city)) {
+                            alert("Offline & no cached forecast found for this city.");
+                        }
                     }
                 },
 
@@ -834,6 +951,9 @@
                     this.packing_list = json.packing_list || null;
                     this.travel_comfort = json.travel_comfort || null;
                     this.loadPackingStorage();
+                    if (json?.data && !this.isOfflineMode) {
+                        this.cacheCurrentForecastOffline(json);
+                    }
 
                     this.$nextTick(() => {
                         this.renderCharts();
@@ -1118,6 +1238,162 @@
                             window._wpMarkersByKey[`${p.category}-${p.name}-${p.lat}`] = marker;
                         }
                     }
+                },
+
+                syncToServiceWorker(key, data) {
+                    try {
+                        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                            navigator.serviceWorker.controller.postMessage({
+                                type: 'CACHE_OFFLINE_SNAPSHOT',
+                                key,
+                                data
+                            });
+                        }
+                    } catch (e) { /* ignore SW messaging errors */ }
+                },
+
+                cacheCurrentForecastOffline(json) {
+                    try {
+                        const savedAt = new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                        const payload = { json, savedAt };
+                        localStorage.setItem('weatherpro_last_forecast_v1', JSON.stringify(payload));
+                        this.offlineSavedAt = savedAt;
+                        this.syncToServiceWorker('last_forecast', payload);
+
+                        // Also refresh matching saved trips automatically
+                        const cityName = (json?.data?.location?.name || '').toLowerCase();
+                        if (cityName && this.trips.length) {
+                            let updated = false;
+                            this.trips = this.trips.map(t => {
+                                if ((t.destination || '').toLowerCase() === cityName) {
+                                    updated = true;
+                                    return { ...t, cachedForecast: json, cachedAt: savedAt };
+                                }
+                                return t;
+                            });
+                            if (updated) {
+                                localStorage.setItem('weatherpro_trips_v1', JSON.stringify(this.trips));
+                                this.syncToServiceWorker('trips', this.trips);
+                            }
+                        }
+                    } catch (e) {
+                        console.warn('Failed to cache forecast offline', e);
+                    }
+                },
+
+                loadOfflineForecast(preferredCity = '') {
+                    try {
+                        const q = (preferredCity || '').trim().toLowerCase();
+                        if (q) {
+                            const tripMatch = this.trips.find(t => (t.destination || '').toLowerCase() === q && t.cachedForecast);
+                            if (tripMatch) {
+                                this.isOfflineMode = true;
+                                this.offlineSavedAt = tripMatch.cachedAt || '';
+                                this.updateState(tripMatch.cachedForecast);
+                                return true;
+                            }
+                        }
+                        const raw = localStorage.getItem('weatherpro_last_forecast_v1');
+                        if (!raw) return false;
+                        const parsed = JSON.parse(raw);
+                        if (parsed?.json?.data) {
+                            this.isOfflineMode = true;
+                            this.offlineSavedAt = parsed.savedAt || '';
+                            if (parsed.json.data.location?.name) {
+                                this.searchForm.city = parsed.json.data.location.name;
+                            }
+                            this.updateState(parsed.json);
+                            return true;
+                        }
+                    } catch (e) {
+                        console.warn('Failed to load offline forecast', e);
+                    }
+                    return false;
+                },
+
+                loadTrips() {
+                    try {
+                        this.trips = JSON.parse(localStorage.getItem('weatherpro_trips_v1') || '[]');
+                    } catch (e) {
+                        this.trips = [];
+                    }
+                },
+
+                async saveTrip() {
+                    const origin = (this.tripForm.origin || '').trim();
+                    const destination = (this.tripForm.destination || '').trim();
+                    const dates = (this.tripForm.dates || '').trim();
+                    if (!origin || !destination || !dates) return;
+
+                    let cachedForecast = null;
+                    let cachedAt = '';
+
+                    if ((this.data?.location?.name || '').toLowerCase() === destination.toLowerCase()) {
+                        cachedForecast = {
+                            data: this.data,
+                            data2: this.data2,
+                            history_list: this.history_list,
+                            labels: this.labels,
+                            temps: this.temps,
+                            history_graph: this.history_graph,
+                            news: this.news,
+                            packing_list: this.packing_list,
+                            travel_comfort: this.travel_comfort
+                        };
+                        cachedAt = new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                    } else if (navigator.onLine) {
+                        try {
+                            const res = await fetch(`${this.API_BASE_URL}/api/weather`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ city: destination })
+                            });
+                            if (res.ok) {
+                                const json = await res.json();
+                                if (json?.data) {
+                                    cachedForecast = json;
+                                    cachedAt = new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                                }
+                            }
+                        } catch (e) { /* save trip even if offline */ }
+                    }
+
+                    const newTrip = {
+                        id: 'trip-' + Date.now(),
+                        origin,
+                        destination,
+                        dates,
+                        flightNumber: (this.tripForm.flightNumber || '').trim().toUpperCase(),
+                        notes: (this.tripForm.notes || '').trim(),
+                        cachedForecast,
+                        cachedAt
+                    };
+                    this.trips = [newTrip, ...this.trips];
+                    localStorage.setItem('weatherpro_trips_v1', JSON.stringify(this.trips));
+                    this.syncToServiceWorker('trips', this.trips);
+                    this.tripForm = { origin: '', destination: '', dates: '', flightNumber: '', notes: '' };
+                },
+
+                async loadTripWeather(trip) {
+                    if (!trip) return;
+                    this.searchForm.city = trip.destination;
+                    this.searchForm.city2 = '';
+                    if (navigator.onLine) {
+                        await this.submitSearch();
+                    } else if (trip.cachedForecast) {
+                        this.isOfflineMode = true;
+                        this.offlineSavedAt = trip.cachedAt || '';
+                        this.updateState(trip.cachedForecast);
+                    } else {
+                        alert('You are offline and this trip has no cached forecast yet.');
+                    }
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                },
+
+                deleteTrip(id) {
+                    this.trips = this.trips.filter(t => t.id !== id);
+                    localStorage.setItem('weatherpro_trips_v1', JSON.stringify(this.trips));
+                    this.syncToServiceWorker('trips', this.trips);
                 },
 
                 renderCharts() {
