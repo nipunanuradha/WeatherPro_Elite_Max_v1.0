@@ -1748,15 +1748,61 @@
                     }
                 }
 
-                if (mode === 'cloudy' || mode === 'mist' || mode === 'thunder') {
-                    const cCount = mode === 'mist' ? 12 : 9;
+                if (mode === 'cloudy' || mode === 'mist' || mode === 'thunder' || mode === 'rain' || mode === 'heavy-rain') {
+                    const cCount = mode === 'mist' ? 14 : (mode === 'cloudy' ? 12 : 8);
+                    const dark = isDarkTheme();
                     for (let i = 0; i < cCount; i++) {
+                        const layer = i % 3; // 0=far, 1=mid, 2=near
+                        const scale = 0.75 + layer * 0.35 + Math.random() * 0.3;
+                        const w = Math.round(280 * scale);
+                        const h = Math.round(130 * scale);
+                        const sprite = document.createElement('canvas');
+                        sprite.width = w;
+                        sprite.height = h;
+                        const sctx = sprite.getContext('2d');
+
+                        // Build realistic multi-lobed cumulus cloud on offscreen sprite
+                        const puffs = [
+                            { x: w * 0.25, y: h * 0.62, r: h * 0.34 },
+                            { x: w * 0.40, y: h * 0.44, r: h * 0.42 },
+                            { x: w * 0.56, y: h * 0.38, r: h * 0.44 },
+                            { x: w * 0.72, y: h * 0.54, r: h * 0.35 },
+                            { x: w * 0.50, y: h * 0.65, r: h * 0.38 },
+                            { x: w * 0.33, y: h * 0.64, r: h * 0.30 },
+                            { x: w * 0.65, y: h * 0.66, r: h * 0.30 },
+                        ];
+
+                        const isStorm = mode === 'thunder' || mode === 'heavy-rain';
+                        const topRGB = isStorm
+                            ? (dark ? '100,116,139' : '148,163,184')
+                            : (dark ? '203,213,225' : '255,255,255');
+                        const baseRGB = isStorm
+                            ? (dark ? '51,65,85' : '100,116,139')
+                            : (dark ? '100,116,139' : '203,213,225');
+
+                        for (const pf of puffs) {
+                            const g = sctx.createRadialGradient(pf.x, pf.y - pf.r * 0.2, pf.r * 0.08, pf.x, pf.y, pf.r);
+                            g.addColorStop(0, `rgba(${topRGB}, 0.85)`);
+                            g.addColorStop(0.55, `rgba(${baseRGB}, 0.45)`);
+                            g.addColorStop(1, `rgba(${baseRGB}, 0)`);
+                            sctx.fillStyle = g;
+                            sctx.beginPath();
+                            sctx.arc(pf.x, pf.y, pf.r, 0, Math.PI * 2);
+                            sctx.fill();
+                        }
+
+                        const baseSpeed = 0.18 + layer * 0.18 + Math.min(0.6, windSpeed / 45);
                         clouds.push({
-                            x: Math.random() * width,
-                            y: Math.random() * (height * 0.7),
-                            r: 130 + Math.random() * 190,
-                            speed: 0.35 + Math.random() * 0.55,
-                            alpha: mode === 'mist' ? 0.24 : 0.16
+                            sprite,
+                            w,
+                            h,
+                            x: Math.random() * (width + w) - w,
+                            y: mode === 'mist'
+                                ? (height * 0.15 + Math.random() * (height * 0.7))
+                                : (Math.random() * (height * 0.55) - h * 0.2),
+                            speed: baseSpeed,
+                            bobPhase: Math.random() * Math.PI * 2,
+                            alpha: mode === 'mist' ? (0.32 + layer * 0.08) : (isStorm ? 0.45 : (0.38 + layer * 0.12))
                         });
                     }
                 }
@@ -1832,18 +1878,30 @@
                 ctx.clearRect(0, 0, width, height);
                 const dark = isDarkTheme();
 
-                // Soft drifting clouds / mist
+                // Realistic multi-lobed parallax clouds & drifting mist
                 for (const c of clouds) {
                     c.x += c.speed;
-                    if (c.x - c.r > width) c.x = -c.r;
-                    const g = ctx.createRadialGradient(c.x, c.y, c.r * 0.12, c.x, c.y, c.r);
-                    const col = dark ? `rgba(148,163,184,${c.alpha})` : `rgba(100,116,139,${c.alpha * 0.95})`;
-                    g.addColorStop(0, col);
-                    g.addColorStop(1, 'rgba(0,0,0,0)');
-                    ctx.fillStyle = g;
-                    ctx.beginPath();
-                    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-                    ctx.fill();
+                    c.bobPhase += 0.008;
+                    if (c.x > width + 40) c.x = -c.w - 40;
+                    const yOffset = Math.sin(c.bobPhase) * 4;
+                    ctx.save();
+                    ctx.globalAlpha = c.alpha;
+                    ctx.drawImage(c.sprite, c.x, c.y + yOffset, c.w, c.h);
+                    ctx.restore();
+                }
+
+                // Volumetric low-lying mist ribbons for Mist/Fog
+                if (mode === 'mist') {
+                    for (let i = 0; i < 3; i++) {
+                        const bandY = height * (0.55 + i * 0.16);
+                        const mistGrad = ctx.createLinearGradient(0, bandY - 90, 0, bandY + 90);
+                        const col = dark ? '148,163,184' : '226,232,240';
+                        mistGrad.addColorStop(0, `rgba(${col}, 0)`);
+                        mistGrad.addColorStop(0.5, `rgba(${col}, ${0.14 - i * 0.02})`);
+                        mistGrad.addColorStop(1, `rgba(${col}, 0)`);
+                        ctx.fillStyle = mistGrad;
+                        ctx.fillRect(0, bandY - 90, width, 180);
+                    }
                 }
 
                 // Clear night stars / shooting stars or daytime sun glow & motes
